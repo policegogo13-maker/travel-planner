@@ -1,0 +1,13 @@
+const t=require('node:test'),a=require('node:assert'),C=require('../web/core.js');
+const fx={rates:{USD:1,KRW:1400,JPY:140},custom:{}};
+t('환율',()=>{a.equal(C.convert(1000,'JPY','KRW',fx),10000);a.equal(C.convert(1400,'KRW','USD',fx),1);a.equal(C.convert(1,'EUR','KRW',fx),null);a.equal(C.krwPer('JPY',{...fx,custom:{JPY:9}}),9);});
+t('날짜',()=>{a.equal(C.days({start:'2026-12-30',end:'2027-01-02'}),4);a.equal(C.addDays('2026-12-31',1),'2027-01-01');a.equal(C.isDate('2026-02-30'),false);});
+const E=(payer,amount,shared=true,o={})=>({cat:'food',amount,rate:1,cur:'KRW',payer,shared,date:'2026-01-01',memo:'',...o});
+t('예산과 정산',()=>{const tr={budget:100000,people:['A','B','C'],expenses:[E('A',30000),E('B',9000),E('C',5000,false)]};a.equal(C.summary(tr).left,56000);
+ const net={A:0,B:0,C:0};C.settle(tr).forEach(x=>{net[x.from]-=x.amount;net[x.to]+=x.amount;});a.deepEqual(net,{A:17000,B:-4000,C:-13000});});
+t('경로 정렬은 장소를 잃지 않고 짧아진다',()=>{const p=[0,5,1,4,2,3].map(x=>({lat:0,lng:x}));a.deepEqual(C.optimize(p).map(x=>x.lng),[0,1,2,3,4,5]);});
+t('위치 링크',()=>{a.deepEqual(C.parseLoc('34.6873, 135.5262'),{lat:34.6873,lng:135.5262,name:''});a.equal(C.parseLoc('https://www.google.com/maps/place/Osaka+Castle/@34.68,135.52,17z/data=!3d34.6873!4d135.5262').name,'Osaka Castle');a.equal(C.parseLoc('오사카성'),null);a.equal(C.parseLoc('99.1,200.1'),null);});
+t('CSV 수식 차단',()=>{a.match(C.csv({expenses:[E('A',1000,true,{memo:'=1+1,"x"'})]}),/"'=1\+1,""x"""/);});
+t('백업 정리',()=>{const d=C.cleanDB({trips:[{id:'"><x',name:'t',start:'2026-01-01',end:'2026-01-02',places:[{lat:1,lng:2,day:9,name:'p'},{lat:'x',lng:1}],expenses:[{cat:'zz',amount:'1,000',cur:'KRW',rate:5}]}]});const x=d.trips[0];a.equal(x.id,'x');a.equal(x.places.length,1);a.equal(x.places[0].day,0);a.equal(x.expenses[0].cat,'etc');a.equal(x.expenses[0].rate,1);a.throws(()=>C.cleanDB({}));});
+t('탑승권 바코드',()=>{const s='M1'+'HONG/GILDONG'.padEnd(20)+'E'+'ABC123 '+'ICN'+'KIX'+'KE '+'0723 '+'364'+'Y'+'032A'+'0045 '+'100';
+ a.deepEqual(C.parseBCBP(s,'2027-01-02'),{from:'인천',to:'오사카',flight:'KE723',seat:'32A',date:'2026-12-30'});a.equal(C.parseBCBP('https://x','2027-01-02'),null);});
