@@ -11,6 +11,11 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 import android.webkit.*;
 import android.widget.Toast;
+import com.google.android.gms.auth.GoogleAuthUtil;
+import com.google.android.gms.auth.api.identity.*;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.gms.common.api.Scope;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -18,7 +23,7 @@ import java.util.Collections;
 /** assets/web 폴더의 웹앱을 보여 주는 화면. 외부 링크와 파일 저장만 안드로이드 기능으로 넘긴다. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
-    private static final int SAVE = 1, OPEN = 2;
+    private static final int SAVE = 1, OPEN = 2, AUTH = 3;
     private WebView web;
     private Uri camera;
     private ValueCallback<Uri[]> chooser;
@@ -87,6 +92,14 @@ public class MainActivity extends Activity {
 
     /** 큰 백업도 저장할 수 있도록 임시 파일에 나눠 쓴 뒤 저장 위치를 묻는다. */
     private class Bridge {
+        @JavascriptInterface public void requestToken(boolean interactive) {
+            runOnUiThread(() -> authorize(interactive));
+        }
+        @JavascriptInterface public void clearToken(String token) {
+            try {
+                GoogleAuthUtil.clearToken(getApplicationContext(), token);   // 이 메서드는 백그라운드 스레드에서 불린다
+            } catch (Exception ignored) { }
+        }
         @JavascriptInterface public boolean begin() { return append("", false); }
         @JavascriptInterface public boolean write(String part) { return append(part, true); }
         private boolean append(String part, boolean add) {
@@ -101,6 +114,33 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> start(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE));
         }
+    }
+
+    /** 구글 드라이브 앱 전용 폴더 권한만 요청한다. 화면 없이 안 되면 "login"을 돌려준다. */
+    private void authorize(boolean interactive) {
+        AuthorizationRequest q = AuthorizationRequest.builder().setRequestedScopes(
+            Collections.singletonList(new Scope("https://www.googleapis.com/auth/drive.appdata"))).build();
+        Identity.getAuthorizationClient(this).authorize(q).addOnSuccessListener(this, a -> {
+            if (!a.hasResolution()) { reply(a.getAccessToken(), "token"); return; }
+            if (!interactive || a.getPendingIntent() == null) { reply(null, "login"); return; }
+            try {
+                startIntentSenderForResult(a.getPendingIntent().getIntentSender(), AUTH, null, 0, 0, 0);
+            } catch (Exception e) {
+                reply(null, "start");
+            }
+        }).addOnFailureListener(this, e -> reply(null, reason(e)));
+    }
+
+    private static String reason(Exception e) {
+        if (!(e instanceof ApiException)) return e.getClass().getSimpleName();
+        int c = ((ApiException) e).getStatusCode();
+        return c == CommonStatusCodes.NETWORK_ERROR || c == CommonStatusCodes.TIMEOUT ? "offline"
+            : c == CommonStatusCodes.CANCELED || c == CommonStatusCodes.SIGN_IN_REQUIRED ? "login" : "코드 " + c;
+    }
+
+    private void reply(String token, String error) {
+        web.evaluateJavascript("Sync.onToken(" + (token == null ? "null" : org.json.JSONObject.quote(token)) + ","
+            + org.json.JSONObject.quote(error) + ")", null);
     }
 
     private boolean pick(boolean image) {
@@ -139,7 +179,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        if (code == OPEN) {
+        if (code == AUTH) {
+            try {
+                AuthorizationResult a = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
+                reply(a.getAccessToken(), "login");
+            } catch (ApiException e) {
+                reply(null, reason(e));
+            }
+        } else if (code == OPEN) {
             Uri shot = camera;
             camera = null;
             if (shot != null) {

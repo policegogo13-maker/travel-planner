@@ -3,7 +3,10 @@
 const Photos=(()=>{
   let p;const conn=()=>p||(p=new Promise((ok,no)=>{const r=indexedDB.open('travel-planner-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>{p=null;no(r.error);};}));
   const run=(mode,fn)=>conn().then(d=>new Promise((ok,no)=>{const t=d.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error);}));
-  return{get:k=>run('readonly',s=>s.get(k)),put:(k,b)=>run('readwrite',s=>s.put(b,k)),del:k=>run('readwrite',s=>s.delete(k))};
+  return{get:k=>run('readonly',s=>s.get(k)),put:(k,b)=>run('readwrite',s=>s.put(b,k)),del:k=>run('readwrite',s=>{s.delete('v:'+k);return s.delete(k);}),
+    /* 사진을 바꾸면 id는 같고 판(pv)만 달라진다 */
+    save:(k,b,v)=>run('readwrite',s=>{s.put(v,'v:'+k);return s.put(b,k);}),
+    async current(p){const b=await this.get(p.id);return b&&(await this.get('v:'+p.id)||'0')===(p.pv||'0')?b:null;}};
 })();
 /* 긴 변 1800px JPEG로 줄여 저장. 다시 그리면서 촬영 위치 같은 사진 속 정보도 빠진다 */
 async function shrink(src,turn=0){
@@ -65,7 +68,7 @@ const Album={
     for(const id of near){if(this.urls.has(id))continue;this.urls.set(id,'');
       const b=await Photos.get(id).catch(()=>null),box=document.querySelector(`[data-pid="${id}"]`);
       if(!box||!this.urls.has(id))continue;
-      if(!b){box.innerHTML='<p class="sub">사진을 불러올 수 없어요</p>';continue;}
+      if(!b){box.innerHTML=`<p class="sub">${Sync.on?'다른 기기에서 사진을 받는 중이에요':'사진을 불러올 수 없어요'}</p>`;continue;}
       const u=URL.createObjectURL(b);this.urls.set(id,u);const im=new Image();im.src=u;im.alt='탑승권 사진';im.draggable=false;box.replaceChildren(im);}
   },
   /* 손가락을 따라 종이가 넘어간다 */
@@ -85,13 +88,13 @@ const Album={
 function passForm(p){
   const isNew=!p,now=C.today();p=p||{from:'',to:'',date:now,flight:'',seat:'',memo:'',trip:db.trips.find(t=>t.start<=now&&now<=t.end)?.id||''};
   let blob=null,url='',busy=false;
-  const f=open(isNew?'탑승권 추가':'탑승권 수정',`<div class="shot" id="shot"></div><div class="row"><label class="btn grow" id="pick">사진 찍기·고르기<input type="file" accept="image/*" id="pf" class="hid"></label><button type="button" class="btn" id="turn">돌리기</button></div><p class="sub" id="pmsg" aria-live="polite">사진은 이 기기에만 저장돼요.</p>
+  const f=open(isNew?'탑승권 추가':'탑승권 수정',`<div class="shot" id="shot"></div><div class="row"><label class="btn grow" id="pick">사진 찍기·고르기<input type="file" accept="image/*" id="pf" class="hid"></label><button type="button" class="btn" id="turn">돌리기</button></div><p class="sub" id="pmsg" aria-live="polite">${Sync.on?'사진은 이 기기와 내 구글 드라이브에 저장돼요.':'사진은 이 기기에만 저장돼요.'}</p>
    <div class="two">${F('출발지',inp('from',p.from,'maxlength="30" placeholder="인천"'))}${F('행선지',inp('to',p.to,'maxlength="30" placeholder="오사카"'))}</div><div class="two">${F('탑승일',inp('date',p.date,'type="date"'))}${F('편명',inp('flight',p.flight,'maxlength="10" placeholder="KE723"'))}</div>
    <div class="two">${F('좌석',inp('seat',p.seat,'maxlength="6" placeholder="32A"'))}${F('여행',`<select name="trip">${opts([['','선택 안 함'],...db.trips.map(t=>[t.id,t.name])],p.trip)}</select>`)}</div>${F('한 줄 기록',`<textarea name="memo" maxlength="300">${h(p.memo)}</textarea>`)}`,
   d=>{if(busy)return false;if(!d.to.trim()){f.to.focus();toast('행선지를 적어 주세요');return false;}if(!C.isDate(d.date)){f.date.focus();toast('탑승일을 선택해 주세요');return false;}
-    const v={from:d.from.trim(),to:d.to.trim(),date:d.date,flight:d.flight.trim().toUpperCase(),seat:d.seat.trim().toUpperCase(),memo:d.memo.trim(),trip:d.trip},id=p.id||C.uid();busy=true;
-    (async()=>{try{if(blob)await Photos.put(id,blob);}catch{busy=false;toast('사진을 저장하지 못했어요. 저장 공간을 확인해 주세요');return;}
-      const old=db.passes.find(x=>x.id===id);if(old)Object.assign(old,v,{photo:!!blob||old.photo});else db.passes.push({id,...v,photo:!!blob});
+    const v={from:d.from.trim(),to:d.to.trim(),date:d.date,flight:d.flight.trim().toUpperCase(),seat:d.seat.trim().toUpperCase(),memo:d.memo.trim(),trip:d.trip},id=p.id||C.uid(),pv=blob?C.uid():'';busy=true;
+    (async()=>{try{if(blob)await Photos.save(id,blob,pv);}catch{busy=false;toast('사진을 저장하지 못했어요. 저장 공간을 확인해 주세요');return;}
+      const old=db.passes.find(x=>x.id===id);if(old)Object.assign(old,v,blob?{photo:true,pv}:{});else db.passes.push({id,...v,photo:!!blob,pv});
       save();sheet.close();view='album';Album.cur=passes().findIndex(x=>x.id===id)+1;render();})();return false;},
   isNew?'':'<button type="button" class="btn bad" data-del>삭제</button>');
   const show=b=>{if(url)URL.revokeObjectURL(url);url=b?URL.createObjectURL(b):'';$('#shot').innerHTML=url?`<img src="${url}" alt="고른 탑승권 사진">`:Art.flying;$('#turn').style.display=b?'':'none';};
@@ -114,4 +117,4 @@ async function backup(){
   parts.push('}}');await saveFile(`여행플래너-백업-${C.today()}.json`,parts,'application/json');if(miss)toast(`사진 ${miss}장은 읽지 못해 백업에서 빠졌어요`);
 }
 async function restorePhotos(d,raw){for(const p of d.passes)if(p.photo){const s=raw?.[p.id],m=typeof s==='string'&&s.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);if(!m){p.photo=false;continue;}
-  await Photos.put(p.id,new Blob([Uint8Array.from(atob(m[1]),x=>x.charCodeAt(0))],{type:'image/jpeg'}));}}
+  p.pv=C.uid();await Photos.save(p.id,new Blob([Uint8Array.from(atob(m[1]),x=>x.charCodeAt(0))],{type:'image/jpeg'}),p.pv);}}

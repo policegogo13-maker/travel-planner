@@ -19,7 +19,7 @@ function windows(p=phase()){
   <g class="shade" clip-path="url(#wc)">${[2,10].map(i=>`<rect x="${xs[i]-46}" y="26" width="92" height="66"/><rect class="grip" x="${xs[i]-14}" y="82" width="28" height="4" rx="2"/>`).join('')}</g></svg>`;}
 const band=p=>{const [a,b,,w]=SKY[p||phase()];return{a,b,w};};
 /* 여행 화면 상단: 하늘을 나는 비행기 */
-const header=`<svg class="hsky" viewBox="0 0 400 64" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${cloud(330,40,.6,.35)}<g transform="translate(262 14) scale(.36) rotate(-6 100 45)">${plane}</g></svg>`;
+const header=`<svg class="hsky" viewBox="0 0 400 64" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${cloud(330,40,.6,.35)}<g transform="translate(262 33) scale(.27) rotate(-6 100 45)">${plane}</g></svg>`;
 const takeoff=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const d=document.createElement('div');d.className='takeoff';d.setAttribute('aria-hidden','true');d.innerHTML=`<svg viewBox="0 0 200 90">${plane}</svg>`;document.body.append(d);setTimeout(()=>d.remove(),1700);};
 const scene=(inner,vb='0 0 240 120')=>`<svg class="scene" viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 const flying=scene(`${cloud(4,62,.7,1,'var(--cloud)')}${cloud(166,18,.6,1,'var(--cloud)')}<path d="M10 112c40 4 50-14 40-26" fill="none" stroke="var(--sky)" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/><g transform="translate(40 18) rotate(-10 90 45) scale(.8)">${plane}</g>${cloud(120,84,.8,1,'var(--cloud)')}`);

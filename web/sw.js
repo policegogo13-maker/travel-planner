@@ -1,5 +1,5 @@
-const SHELL='shell-v1', TILES='tiles-v1', MAX_TILES=600;
-const FILES=['./','index.html','style.css','core.js','art.js','album.js','app.js','manifest.webmanifest','vendor/leaflet.js','vendor/leaflet.css','icons/icon-192.png','icons/icon-512.png'];
+const SHELL='shell-v2', TILES='tiles-v1', MAX_TILES=600;
+const FILES=['./','index.html','style.css','config.js','core.js','sync.js','main.js','art.js','album.js','app.js','manifest.webmanifest','vendor/leaflet.js','vendor/leaflet.css','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==SHELL&&k!==TILES).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 let puts=0;

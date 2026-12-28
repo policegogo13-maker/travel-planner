@@ -11,3 +11,18 @@ t('CSV 수식 차단',()=>{a.match(C.csv({expenses:[E('A',1000,true,{memo:'=1+1,
 t('백업 정리',()=>{const d=C.cleanDB({trips:[{id:'"><x',name:'t',start:'2026-01-01',end:'2026-01-02',places:[{lat:1,lng:2,day:9,name:'p'},{lat:'x',lng:1}],expenses:[{cat:'zz',amount:'1,000',cur:'KRW',rate:5}]}]});const x=d.trips[0];a.equal(x.id,'x');a.equal(x.places.length,1);a.equal(x.places[0].day,0);a.equal(x.expenses[0].cat,'etc');a.equal(x.expenses[0].rate,1);a.throws(()=>C.cleanDB({}));});
 t('탑승권 바코드',()=>{const s='M1'+'HONG/GILDONG'.padEnd(20)+'E'+'ABC123 '+'ICN'+'KIX'+'KE '+'0723 '+'364'+'Y'+'032A'+'0045 '+'100';
  a.deepEqual(C.parseBCBP(s,'2027-01-02'),{from:'인천',to:'오사카',flight:'KE723',seat:'32A',date:'2026-12-30'});a.equal(C.parseBCBP('https://x','2027-01-02'),null);});
+const mk=o=>C.cleanDB({trips:[],courses:[],passes:[],...o});
+const P=(id,day=1)=>({id,name:id,lat:1,lng:2,day});
+const dev=(db,rec={},now=100)=>{const f=C.flatten(C.cleanDB(db));return{db,rec:C.stamp(rec,f,now),doc(){return C.toDoc(this.rec,C.flatten(C.cleanDB(this.db)));},edit(fn,t){fn(this.db);this.rec=C.stamp(this.rec,C.flatten(C.cleanDB(this.db)),t);},take(d){const n=C.fromDoc(C.mergeDocs(this.doc(),d));this.db=n.db;this.rec=n.rec;}};};
+const base=()=>mk({trips:[{id:'t1',name:'오사카',start:'2026-01-01',end:'2026-01-03',cur:'JPY',places:[P('a'),P('b'),P('c')],expenses:[{id:'e1',amount:10,cur:'JPY',rate:9,date:'2026-01-01'}],checks:[{id:'k1',text:'여권'}]}]});
+const sync=(...d)=>{let r={};for(let i=0;i<2;i++)d.forEach(x=>{x.take(r);r=C.mergeDocs(r,x.doc());});return r;};
+t('동기화: 펼쳤다 합쳐도 그대로',()=>{const d=base(),n=C.fromDoc(dev(d).doc());a.deepEqual(n.db,d);a.deepEqual(C.cleanDB(d),d);});
+t('동기화: 양쪽에서 따로 고친 것을 모두 살린다',()=>{const A=dev(base()),B=dev(mk({}),{});sync(A,B);a.deepEqual(B.db.trips,A.db.trips);
+ A.edit(d=>{d.trips[0].places.push(P('x'));d.trips[0].name='오사카2';},200);B.edit(d=>{d.trips[0].places=d.trips[0].places.filter(p=>p.id!=='b');d.trips[0].expenses.push({id:'e2',amount:5,cur:'KRW',date:'2026-01-02'});},210);
+ sync(A,B);a.deepEqual(A.db,B.db);const T=A.db.trips[0];a.equal(T.name,'오사카2');a.deepEqual(T.places.map(p=>p.id).sort(),['a','c','x']);a.equal(T.expenses.length,2);});
+t('동기화: 같은 항목은 나중 수정이 남고 삭제가 되살아나지 않는다',()=>{const A=dev(base()),B=dev(mk({}),{}),O=dev(mk({}),{});sync(A,B,O);
+ A.edit(d=>d.trips[0].places[0].memo='먼저',200);B.edit(d=>d.trips[0].places[0].memo='나중',300);A.edit(d=>d.trips[0].checks=[],310);sync(A,B);a.equal(A.db.trips[0].places.find(p=>p.id==='a').memo,'나중');
+ sync(A,O,B);a.equal(A.db.trips[0].checks.length,0);a.equal(O.db.trips[0].checks.length,0);a.deepEqual(A.db,O.db);});
+t('동기화: 덮어쓰기로 빠진 내용이 다음번에 복구된다',()=>{const A=dev(base()),B=dev(mk({}),{});const r=sync(A,B);A.edit(d=>d.trips[0].places.push(P('lost')),200);/* A가 올린 직후 B가 옛 상태로 덮어씀 */B.edit(d=>d.trips[0].name='B',210);const over=C.mergeDocs(r,B.doc());A.take(over);a.ok(A.db.trips[0].places.some(p=>p.id==='lost'));a.ok(C.docDiffers(A.doc(),over));});
+t('동기화: 여행 삭제와 순서 변경, 안정 상태',()=>{const A=dev(base()),B=dev(mk({}),{});sync(A,B);A.edit(d=>d.trips[0].places.reverse(),200);let r=sync(A,B);a.deepEqual(B.db.trips[0].places.map(p=>p.id),['c','b','a']);a.equal(C.docDiffers(C.mergeDocs(A.doc(),r),r),false);A.edit(d=>d.trips=[],300);sync(A,B);a.equal(B.db.trips.length,0);});
+t('동기화: 이상한 원격 파일 무시',()=>{a.deepEqual(C.cleanDoc({'__proto__:x':[1,{}],'trip:<x>':[1,{}],'trip:a':['z',{}],'trip:b':[9e99,{name:'n'}]},1000),{'trip:b':[1000+864e5,{name:'n'}]});a.deepEqual(C.cleanDoc(null,1),{});});

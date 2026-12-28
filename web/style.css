@@ -134,3 +134,8 @@ dialog .foot{display:flex;gap:8px}dialog .foot .main{flex:1}
 .bookwrap{isolation:isolate}
 .stop .body .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(min-width:900px){.book{--w:min(38vw,43vh,460px)}}
+.syncbtn{position:relative}.syncbtn[data-state=login]::after,.syncbtn[data-state=error]::after{content:"";position:absolute;right:7px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--coral);border:2px solid #fff}
+.syncbtn[data-state=busy] svg{animation:pulse 1.200s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.syncbtn svg{animation:none!important}}
+[hidden]{display:none!important}
+#top.sky .title{padding-right:0}@media(min-width:600px){.hsky{right:96px}}@media(max-width:599px){.hsky{right:50px}}

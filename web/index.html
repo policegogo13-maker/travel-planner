@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://open.er-api.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/ https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://open.er-api.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; object-src 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#2f86d1">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,9 +22,12 @@
 <dialog id="sheet"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/leaflet.js"></script>
+<script src="config.js"></script>
 <script src="core.js"></script>
 <script src="art.js"></script>
 <script src="album.js"></script>
 <script src="app.js"></script>
+<script src="sync.js"></script>
+<script src="main.js"></script>
 </body>
 </html>

@@ -1,17 +1,36 @@
 'use strict';
 const C=Core,$=s=>document.querySelector(s),KEY='travel-planner',FXKEY='travel-planner-fx';
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const I={back:'<path d="M15 5l-7 7 7 7"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.500 3.500 0 000-7H9a3.500 3.500 0 010-7h7"/>',wallet:'<path d="M4 7h16v12H4zM4 7l11-3v3M16 13h1"/>',fx:'<path d="M4 9h15l-4-4M20 15H5l4 4"/>',check:'<path d="M4 6l1.500 1.500L8 5M4 13l1.500 1.500L8 12M12 6h8M12 13h8M12 20h8M5 20h1"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
+const I={back:'<path d="M15 5l-7 7 7 7"/>',cloud:'<path d="M7 18a4.500 4.500 0 01-.5-9A6 6 0 0118 10a4 4 0 010 8z"/>',cloudok:'<path d="M7 18a4.500 4.500 0 01-.5-9A6 6 0 0118 10a4 4 0 010 8z"/><path d="M9.500 13.500l2 2 3.500-4"/>',cloudx:'<path d="M7 18a4.500 4.500 0 01-.5-9A6 6 0 0118 10a4 4 0 010 8z"/><path d="M12 10v3M12 15.500v.1"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.500 3.500 0 000-7H9a3.500 3.500 0 010-7h7"/>',wallet:'<path d="M4 7h16v12H4zM4 7l11-3v3M16 13h1"/>',fx:'<path d="M4 9h15l-4-4M20 15H5l4 4"/>',check:'<path d="M4 6l1.500 1.500L8 5M4 13l1.500 1.500L8 12M12 6h8M12 13h8M12 20h8M5 20h1"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const DAYC=['#1c5fb8','#b3372b','#1f7a4a','#7a3fa8','#a85a00','#0a7480','#a82a70','#4c5a66'];
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch{return d;}};
-let db=read(KEY,{v:1,trips:[],courses:[]}),fx=read(FXKEY,{rates:null,at:0,custom:{}});
-db.passes??=[];db.gone??=[];
+const RECKEY='travel-planner-rec';
+let db=read(KEY,null),fx=read(FXKEY,{rates:null,at:0,custom:{}});
+/* 기록이 없거나 깨졌으면 수정 이력도 버린다. 그래야 '모두 삭제'로 오해해 다른 기기 기록까지 지우지 않는다 */
+const tidyDB=d=>{const g=Array.isArray(d?.gone)?d.gone:[];return{...C.cleanDB(d),gone:g};};
+try{db=tidyDB(db);}catch{db={v:1,trips:[],courses:[],passes:[],gone:[]};localStorage.removeItem(RECKEY);}
 let view='',tid=sessionStorage.tid||null,tab='course',day=1,map,layer,found,calc={a:'100',from:'USD',to:'KRW'};
 const T=()=>db.trips.find(t=>t.id===tid);
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch{toast('저장 공간이 부족해 저장하지 못했어요. 백업 후 오래된 여행을 지워 주세요');return false;}};
-const save=()=>put(KEY,db);
-addEventListener('storage',e=>{if(e.key===KEY){db=read(KEY,db);db.passes??=[];db.gone??=[];render();}if(e.key===FXKEY)fx=read(FXKEY,fx);});
+const flat=()=>C.flatten(C.cleanDB(db),fx.custom);
+const saveRec=()=>put(RECKEY,C.stamp(read(RECKEY,{}),flat(),Date.now()));
+const save=()=>{const ok=put(KEY,db)&&saveRec();if(ok)Sync.dirty();return ok;};
+/* 동기화가 쓰는 두 함수: 지금 기록 내보내기, 합친 결과 반영하기 */
+const localDoc=()=>{saveRec();return C.toDoc(read(RECKEY,{}),flat());};
+function applyDoc(doc,idle){
+  const n=C.fromDoc(doc),same=JSON.stringify(C.flatten(n.db,n.custom))===JSON.stringify(sortKeys(flat(),C.flatten(n.db,n.custom)));
+  if(same)return put(RECKEY,n.rec);
+  if(!idle)return false;
+  const ids=new Set(n.db.passes.map(p=>p.id));n.db.gone=[...new Set([...db.gone,...db.passes.map(p=>p.id)])].filter(x=>!ids.has(x));
+  if(!put(KEY,n.db)||!put(RECKEY,n.rec))throw Object.assign(Error('이 기기의 저장 공간이 부족해요'),{code:'error'});
+  db=n.db;fx={...fx,custom:n.custom};put(FXKEY,fx);
+  const m=$('#main').scrollTop,p=$('#plan')?.scrollTop,c=map&&[map.getCenter(),map.getZoom()];render();$('#main').scrollTop=m;if($('#plan')&&p)$('#plan').scrollTop=p;if(map&&c)map.setView(...c,{animate:false});
+  return true;
+}
+/* 키 순서만 다른 경우를 같다고 보기 위해 b의 순서로 맞춘다 */
+function sortKeys(a,b){const o={};for(const k in b)if(k in a)o[k]=a[k];for(const k in a)if(!(k in o))o[k]=a[k];return o;}
+addEventListener('storage',e=>{if(e.key===KEY){try{db=tidyDB(read(KEY,db));}catch{return;}render();}if(e.key===FXKEY)fx=read(FXKEY,fx);});
 
 let tt;function toast(m,undo){const e=$('#toast');e.innerHTML=`<span>${h(m)}</span>`+(undo?'<button>되돌리기</button>':'');if(undo)e.querySelector('button').onclick=()=>{undo();e.className='';};e.className='on';clearTimeout(tt);tt=setTimeout(()=>e.className='',undo?6000:3500);}
 /* 삭제는 바로 실행하고 되돌리기 제공 */
@@ -38,10 +57,10 @@ function render(){
   Album.leave();
   document.title=view==='album'?'탑승권 앨범 · 여행 플래너':t?t.name+' · 여행 플래너':'여행 플래너';
   $('#main').classList.toggle('cabinbg',view==='album');
-  if(view==='album'){$('#top').className='';$('#top').innerHTML=`<button class="icon" data-a="home" aria-label="여행 목록">${ic('back')}</button><div class="title"><b>탑승권 앨범</b></div>`;$('#tabs').innerHTML='';return Album.render();}
+  if(view==='album'){$('#top').className='';$('#top').innerHTML=`<button class="icon" data-a="home" aria-label="여행 목록">${ic('back')}</button><div class="title"><b>탑승권 앨범</b></div>${Sync.button()}`;$('#tabs').innerHTML='';return Album.render();}
   $('#top').className=t?'sky':'';
-  $('#top').innerHTML=t?`${Art.header}<button class="icon" data-a="home" aria-label="여행 목록">${ic('back')}</button><button class="title" data-a="editTrip"><b>${h(t.name)}</b><span class="num">${C.fmtDate(t.start)} – ${C.fmtDate(t.end)}</span></button><button class="icon" data-a="editTrip" aria-label="여행 정보 수정">${ic('edit')}</button>`
-    :`<div class="title"><b>여행 플래너</b></div><button class="icon" data-a="menu" aria-label="설정과 백업">${ic('menu')}</button>`;
+  $('#top').innerHTML=t?`${Art.header}<button class="icon" data-a="home" aria-label="여행 목록">${ic('back')}</button><button class="title" data-a="editTrip"><b>${h(t.name)}</b><span class="num">${C.fmtDate(t.start)} – ${C.fmtDate(t.end)}</span></button>${Sync.button()}<button class="icon" data-a="editTrip" aria-label="여행 정보 수정">${ic('edit')}</button>`
+    :`<div class="title"><b>여행 플래너</b></div>${Sync.button()}<button class="icon" data-a="menu" aria-label="설정과 백업">${ic('menu')}</button>`;
   $('#tabs').innerHTML=t?[['course','코스','route'],['money','가계부','wallet'],['fx','환율','fx'],['check','준비물','check']].map(([k,l,i])=>`<button data-tab="${k}"${tab===k?' aria-current="page"':''}>${ic(i)}${l}</button>`).join(''):'';
   if(!t)return home();
   if(day>C.days(t))day=1;
@@ -51,7 +70,7 @@ function home(){
   const now=C.today(),list=db.trips.slice().sort((a,b)=>(a.end<now)-(b.end<now)||(a.start<b.start?-1:1));
   const card=t=>{const s=C.summary(t),n=Math.round((Date.parse(t.start)-Date.parse(now))/864e5),live=n<=0&&t.end>=now,past=t.end<now;
     return `<button class="pass${past?' past':''}" data-trip="${h(t.id)}"><span class="ticket"><b class="name">${h(t.name)}</b><span class="legs num"><span><small>출발</small>${C.fmtDate(t.start)}</span><i class="path"><svg viewBox="0 0 24 24" aria-hidden="true">${Art.small}</svg></i><span><small>도착</small>${C.fmtDate(t.end)}</span></span><span class="sub num">장소 ${t.places.length}곳 · ${C.money(s.total)} 사용${t.budget?` / ${C.money(t.budget)}`:''}</span></span><span class="stub"><small>${past?'다녀온':live?'여행 중':'출발까지'}</small><b class="num">${past?'여행':live?1-n+'일차':'D-'+n}</b></span></button>`;};
-  $('#main').innerHTML=`${Art.windows()}<div class="page home">${list.map(card).join('')||`<div class="empty">${Art.flying}<b>첫 여행을 만들어 보세요</b>날짜를 정하면 일차별로 코스를 짤 수 있어요.</div>`}
+  $('#main').innerHTML=`${Art.windows()}<div class="page home">${Sync.card()}${list.map(card).join('')||`<div class="empty">${Art.flying}<b>첫 여행을 만들어 보세요</b>날짜를 정하면 일차별로 코스를 짤 수 있어요.</div>`}
     <button class="btn main" data-a="newTrip">${ic('plus')}새 여행 만들기</button>
     <button class="card row shelf" data-a="album">${Art.book}<span class="grow"><b>탑승권 앨범</b><span class="sub num" style="display:block">${db.passes.length?`${db.passes.length}번의 비행을 모았어요`:'탑승권 사진을 책처럼 모아 보세요'}</span></span></button></div>`;
 }
@@ -191,7 +210,7 @@ function rates(t){
   const go=()=>{calc={init:1,a:$('#ca').value,from:$('#cf').value,to:$('#ct').value};const v=C.convert(C.num(calc.a),calc.from,calc.to,fx);$('#cr').textContent=v===null?'환율 없음':C.money(v,calc.to);};
   $('#ca').oninput=$('#cf').onchange=$('#ct').onchange=go;go();
 }
-function rateForm(c){const u=C.unit(c),r=C.krwPer(c,fx);open(`${C.CURS[c]} 환율`,F(`${u} ${c} = 몇 원`,inp('r',r?+(r*u).toFixed(4):'','inputmode="decimal"'))+'<p class="sub">환전소에서 실제로 바꾼 환율을 적어 두면 앞으로 기록하는 지출에 적용돼요. 비우면 자동 환율로 돌아갑니다.</p>',d=>{const v=C.num(d.r)/u;if(v>0)fx.custom[c]=v;else delete fx.custom[c];put(FXKEY,fx);render();},fx.custom[c]?'<button class="btn" type="button" id="auto">자동 환율로</button>':'');const a=$('#auto');if(a)a.onclick=()=>{delete fx.custom[c];put(FXKEY,fx);sheet.close();render();};}
+function rateForm(c){const u=C.unit(c),r=C.krwPer(c,fx);open(`${C.CURS[c]} 환율`,F(`${u} ${c} = 몇 원`,inp('r',r?+(r*u).toFixed(4):'','inputmode="decimal"'))+'<p class="sub">환전소에서 실제로 바꾼 환율을 적어 두면 앞으로 기록하는 지출에 적용돼요. 비우면 자동 환율로 돌아갑니다.</p>',d=>{const v=C.num(d.r)/u;if(v>0)fx.custom[c]=v;else delete fx.custom[c];put(FXKEY,fx);save();render();},fx.custom[c]?'<button class="btn" type="button" id="auto">자동 환율로</button>':'');const a=$('#auto');if(a)a.onclick=()=>{delete fx.custom[c];put(FXKEY,fx);save();sheet.close();render();};}
 
 /* ---------- 준비물 ---------- */
 function check(t){
@@ -224,14 +243,15 @@ async function saveFile(name,text,type){
 let installEvt;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;});
 function menu(){
   const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone||window.AndroidBridge;
-  open('설정과 백업',`${standalone?'':`<button type="button" class="btn main" id="inst">앱으로 설치</button>`}<p>기록과 탑승권 사진은 이 기기에만 저장됩니다. 백업 파일에는 탑승권 사진도 들어가니 다른 사람과 공유하지 마세요. 기기를 바꾸거나 앱을 지우기 전에 백업 파일을 만들어 두세요.</p><button type="button" class="btn" id="bk">백업 파일 저장</button><label class="btn">백업 파일 불러오기<input type="file" id="rs" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`);
+  open('설정과 백업',`${standalone?'':`<button type="button" class="btn main" id="inst">앱으로 설치</button>`}${Sync.menu()}<p>${Sync.on?'동기화를 켰어도 중요한 기록은 가끔 백업해 두세요.':'기록과 탑승권 사진은 이 기기에만 저장됩니다.'} 백업 파일에는 탑승권 사진도 들어가니 다른 사람과 공유하지 마세요. 기기를 바꾸거나 앱을 지우기 전에 백업 파일을 만들어 두세요.</p><button type="button" class="btn" id="bk">백업 파일 저장</button><label class="btn">백업 파일 불러오기<input type="file" id="rs" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`);
+  Sync.bindMenu();
   $('#bk').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='백업 만드는 중…';try{await backup();}catch{toast('백업을 만들지 못했어요');}b.disabled=false;b.textContent='백업 파일 저장';};
   const i=$('#inst');if(i)i.onclick=async()=>{if(installEvt){installEvt.prompt();installEvt=null;sheet.close();}else toast('브라우저 메뉴에서 “홈 화면에 추가” 또는 “앱 설치”를 눌러 주세요');};
   $('#rs').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const raw=JSON.parse(await file.text()),d=C.cleanDB(raw);await restorePhotos(d,raw.photos);sheet.close();
     change(`여행 ${d.trips.length}개, 코스 ${d.courses.length}개, 탑승권 ${d.passes.length}장을 불러왔어요`,()=>{const pid=new Set(d.passes.map(p=>p.id));db.passes=db.passes.filter(p=>!pid.has(p.id)).concat(d.passes);db.gone=db.gone.filter(x=>!pid.has(x));const ids=new Set(d.trips.map(t=>t.id));db.trips=db.trips.filter(t=>!ids.has(t.id)).concat(d.trips);const has=new Set(db.courses.map(c=>c.name+c.places.map(p=>p.lat+','+p.lng)));db.courses.push(...d.courses.filter(c=>!has.has(c.name+c.places.map(p=>p.lat+','+p.lng))));});
   }catch{toast('백업 파일을 불러오지 못했어요. 파일과 저장 공간을 확인해 주세요');}};
 }
-const A={album(){view='album';Album.cur=0;render();},newPass:()=>passForm(),home(){view='';tid=null;delete sessionStorage.tid;render();},menu,newTrip:()=>tripForm(),editTrip:()=>tripForm(T()),newExp:()=>expForm(T()),budget:()=>budgetForm(T()),saveCourse:()=>saveCourse(T()),loadCourse:()=>loadCourse(T()),reloadFx:()=>loadFx(true),
+const A={syncNow:()=>Sync.now(),syncLogin:()=>Sync.login(),album(){view='album';Album.cur=0;render();},newPass:()=>passForm(),home(){view='';tid=null;delete sessionStorage.tid;render();},menu,newTrip:()=>tripForm(),editTrip:()=>tripForm(T()),newExp:()=>expForm(T()),budget:()=>budgetForm(T()),saveCourse:()=>saveCourse(T()),loadCourse:()=>loadCourse(T()),reloadFx:()=>loadFx(true),
  optimize(){change('첫 장소를 기준으로 가까운 순서로 정렬했어요',()=>{const t=T(),o=C.optimize(ofDay(t,day));t.places=t.places.filter(p=>p.day!==day).concat(o);});},
  csv(){const t=T();saveFile(`${t.name.replace(/[\\/:*?"<>|]/g,'_')}-가계부.csv`,C.csv(t),'text/csv');},
  swap(){[calc.from,calc.to]=[calc.to,calc.from];render();},
@@ -247,6 +267,3 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 document.addEventListener('change',e=>{const id=e.target.dataset?.ck;if(id){T().checks.find(c=>c.id===id).done=e.target.checked;save();render();}});
 /* 안드로이드 뒤로 가기: 처리했으면 true */
 window.appBack=()=>{if(sheet.open){sheet.close();return true;}if(tid||view){A.home();return true;}return false;};
-render();loadFx();sweep();addEventListener('online',()=>loadFx());
-navigator.storage?.persist?.();
-if('serviceWorker'in navigator&&!window.AndroidBridge)navigator.serviceWorker.register('sw.js').catch(()=>{});
